@@ -1,0 +1,16 @@
+
+{
+  "expo": {
+    "name": "Sans Battle Arena",
+    "slug": "sans-battle-arena",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.sansbattle.arena",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true
+    }
+  }
+}
