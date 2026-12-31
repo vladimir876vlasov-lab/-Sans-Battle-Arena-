@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,29 @@ import {
   useWindowDimensions
 } from 'react-native';
 
-const battles = [
-  { name: 'Original Sans', color: '#5265ff' },
+const PIXELS = [
+  '......WWWW......',
+  '.....WWWWWW.....',
+  '....WWWWWWWW....',
+  '...WWWWWWWWWW...',
+  '..WWWWWWWWWWWW..',
+  '.WWWWWWWWWWWWWW.',
+  '.WWWWBBWWBBWWWW.',
+  '.WWWWBBWWBBWWWW.',
+  '.WWWWWWWWWWWWWW.',
+  '..WWWWWWWWWWWW..',
+  '...WWWWWWWWWW...',
+  '....WWWWWWWW....',
+  '.....WWWWWW.....',
+  '......WWWW......',
+  '.....W....W.....',
+  '....WW....WW....'
+];
+
+const BATTLES = [
+  { name: 'Original Sans', color: '#ffffff' },
   { name: 'Dust Sans', color: '#a52a2a' },
-  { name: 'Last Breath', color: '#853bff' },
+  { name: 'Last Breath', color: '#854bff' },
   { name: 'Killer Sans', color: '#bd2222' },
   { name: 'Horror Sans', color: '#718b36' },
   { name: 'Cross Sans', color: '#e5a52b' },
@@ -23,28 +42,11 @@ const battles = [
   { name: 'Something New', color: '#777777' }
 ];
 
-const sprite = [
-  '....WWWW....',
-  '...WWWWWW...',
-  '..WWWWWWWW..',
-  '.WWWWWWWWWW.',
-  '.WWWWWWWWWW.',
-  'WWDDWWWWDDWW',
-  'WWDDWWWWDDWW',
-  'WWDDWWWWDDWW',
-  'WWWWWWWWWWWW',
-  '.WWWWWWWWWW.',
-  '..WWWWWWWW..',
-  '...WWWWWW...',
-  '....W..W....',
-  '...W....W...'
-];
-
 function PixelSans() {
   return (
-    <View style={styles.sprite}>
-      {sprite.map((line, y) => (
-        <View key={y} style={styles.spriteLine}>
+    <View style={styles.pixelCharacter}>
+      {PIXELS.map((line, y) => (
+        <View key={y} style={styles.pixelLine}>
           {line.split('').map((pixel, x) => (
             <View
               key={x}
@@ -53,7 +55,7 @@ function PixelSans() {
                 {
                   backgroundColor:
                     pixel === 'W' ? '#eeeeee' :
-                    pixel === 'D' ? '#202027' :
+                    pixel === 'B' ? '#17171d' :
                     'transparent'
                 }
               ]}
@@ -65,54 +67,252 @@ function PixelSans() {
   );
 }
 
+function Bone({ bone }) {
+  return (
+    <View
+      style={[
+        styles.bone,
+        {
+          left: bone.x,
+          top: bone.y
+        }
+      ]}
+    >
+      <View style={styles.boneEnd} />
+      <View style={styles.boneMiddle} />
+      <View style={styles.boneEnd} />
+    </View>
+  );
+}
+
 export default function App() {
   const { width, height } = useWindowDimensions();
 
-  const [selected, setSelected] = useState(null);
-  const [fighting, setFighting] = useState(false);
-  const [hp, setHp] = useState(92);
-  const [action, setAction] = useState('');
+  const [selected, setSelected] = useState(BATTLES[0]);
+  const [screen, setScreen] = useState('menu');
+
+  const [playerHP, setPlayerHP] = useState(92);
+  const [bossHP, setBossHP] = useState(100);
+
+  const [phase, setPhase] = useState('player');
+  const [message, setMessage] = useState('Your turn.');
+  const [bones, setBones] = useState([]);
+
   const [heart, setHeart] = useState({
     x: 150,
     y: 100
   });
 
+  const [arenaSize, setArenaSize] = useState({
+    width: 500,
+    height: 190
+  });
+
+  const heartRef = useRef(heart);
+  const hpRef = useRef(92);
+  const invulnerableRef = useRef(0);
+
+  const updateHeart = (x, y) => {
+    const next = {
+      x: Math.max(12, Math.min(arenaSize.width - 12, x)),
+      y: Math.max(12, Math.min(arenaSize.height - 12, y))
+    };
+
+    heartRef.current = next;
+    setHeart(next);
+  };
+
   const startBattle = () => {
-    setHp(92);
-    setAction('');
+    setPlayerHP(92);
+    hpRef.current = 92;
+
+    setBossHP(100);
+    setBones([]);
+
+    invulnerableRef.current = 0;
+
     setHeart({
-      x: 150,
-      y: 100
+      x: arenaSize.width / 2,
+      y: arenaSize.height / 2
     });
-    setFighting(true);
+
+    heartRef.current = {
+      x: arenaSize.width / 2,
+      y: arenaSize.height / 2
+    };
+
+    setPhase('player');
+    setMessage('Your turn. Choose an action.');
+    setScreen('battle');
   };
 
-  const back = () => {
-    setFighting(false);
-    setSelected(null);
+  const returnMenu = () => {
+    setScreen('menu');
+    setPhase('player');
+    setBones([]);
   };
 
-  const chooseAction = (item) => {
-    setAction(item);
+  const enemyTurn = () => {
+    setBones([]);
+    setPhase('sans');
+    setMessage('SANS IS ATTACKING! DODGE!');
   };
 
-  if (fighting) {
+  const performAction = (action) => {
+    if (phase !== 'player') return;
+
+    if (action === 'FIGHT') {
+      const damage = 12;
+      const next = Math.max(0, bossHP - damage);
+
+      setBossHP(next);
+
+      if (next <= 0) {
+        setPhase('won');
+        setMessage('YOU WON!');
+        return;
+      }
+
+      setMessage(`You attacked! ${damage} damage.`);
+      enemyTurn();
+      return;
+    }
+
+    if (action === 'ACT') {
+      setMessage('You checked Sans. He looks bored.');
+      enemyTurn();
+      return;
+    }
+
+    if (action === 'ITEM') {
+      const next = Math.min(92, playerHP + 20);
+      setPlayerHP(next);
+      hpRef.current = next;
+
+      setMessage('You recovered 20 HP!');
+      enemyTurn();
+      return;
+    }
+
+    if (action === 'MERCY') {
+      if (bossHP <= 20) {
+        setPhase('won');
+        setMessage('Sans spared you. YOU WON!');
+      } else {
+        setMessage('You cannot spare Sans yet!');
+        enemyTurn();
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (screen !== 'battle' || phase !== 'sans') {
+      return;
+    }
+
+    let elapsed = 0;
+    let spawnTime = 0;
+
+    const timer = setInterval(() => {
+      elapsed += 50;
+      spawnTime += 50;
+
+      setBones(previous => {
+        let next = previous
+          .map(bone => ({
+            ...bone,
+            x: bone.x - 12
+          }))
+          .filter(bone => bone.x > -30);
+
+        if (spawnTime >= 650) {
+          spawnTime = 0;
+
+          next.push({
+            id: Date.now(),
+            x: arenaSize.width + 10,
+            y: 15 + Math.random() *
+              Math.max(1, arenaSize.height - 65)
+          });
+        }
+
+        return next;
+      });
+
+      if (Date.now() > invulnerableRef.current) {
+        setBones(currentBones => {
+          const collision = currentBones.some(bone => {
+            const h = heartRef.current;
+
+            return (
+              bone.x < h.x + 12 &&
+              bone.x + 14 > h.x - 12 &&
+              bone.y < h.y + 12 &&
+              bone.y + 50 > h.y - 12
+            );
+          });
+
+          if (collision) {
+            invulnerableRef.current = Date.now() + 700;
+
+            setPlayerHP(previous => {
+              const next = Math.max(0, previous - 8);
+              hpRef.current = next;
+
+              if (next <= 0) {
+                setPhase('lost');
+                setMessage('YOU DIED.');
+              }
+
+              return next;
+            });
+          }
+
+          return currentBones;
+        });
+      }
+
+      if (elapsed >= 5500) {
+        clearInterval(timer);
+        setBones([]);
+        setPhase(current => {
+          if (current === 'sans') {
+            setMessage('Your turn. Choose an action.');
+            return 'player';
+          }
+          return current;
+        });
+      }
+    }, 50);
+
+    return () => clearInterval(timer);
+  }, [screen, phase, arenaSize]);
+
+  const arenaWidth = Math.min(width - 40, 1050);
+  const arenaHeight = Math.min(height * 0.34, 260);
+
+  if (screen === 'battle') {
     return (
       <View style={styles.container}>
         <StatusBar hidden />
 
-        <View style={styles.battleHeader}>
+        <View style={styles.topBar}>
           <Text style={styles.white}>LV 19</Text>
-          <Text style={styles.white}>HP {hp}/92</Text>
+
           <Text style={styles.white}>
-            {selected?.name || 'Sans'}
+            {selected.name}
+          </Text>
+
+          <Text style={styles.white}>
+            SANS HP: {bossHP}/100
           </Text>
         </View>
 
-        <View style={styles.boss}>
+        <View style={styles.bossArea}>
           <PixelSans />
+
           <Text style={styles.bossName}>
-            {selected?.name || 'Sans'}
+            {selected.name}
           </Text>
         </View>
 
@@ -120,23 +320,37 @@ export default function App() {
           style={[
             styles.arena,
             {
-              width: Math.min(width - 40, 550),
-              height: Math.min(height * 0.32, 190)
+              width: arenaWidth,
+              height: arenaHeight
             }
           ]}
-          onTouchStart={(e) => {
-            setHeart({
-              x: e.nativeEvent.locationX,
-              y: e.nativeEvent.locationY
-            });
+          onLayout={event => {
+            const { width: w, height: h } =
+              event.nativeEvent.layout;
+
+            setArenaSize({ width: w, height: h });
           }}
-          onTouchMove={(e) => {
-            setHeart({
-              x: e.nativeEvent.locationX,
-              y: e.nativeEvent.locationY
-            });
+          onTouchStart={event => {
+            if (phase === 'sans') {
+              updateHeart(
+                event.nativeEvent.locationX,
+                event.nativeEvent.locationY
+              );
+            }
+          }}
+          onTouchMove={event => {
+            if (phase === 'sans') {
+              updateHeart(
+                event.nativeEvent.locationX,
+                event.nativeEvent.locationY
+              );
+            }
           }}
         >
+          {bones.map(bone => (
+            <Bone key={bone.id} bone={bone} />
+          ))}
+
           <View
             style={[
               styles.heart,
@@ -147,8 +361,27 @@ export default function App() {
             ]}
           />
 
-          <Text style={styles.arenaHint}>
-            MOVE YOUR SOUL
+          {phase !== 'sans' && (
+            <Text style={styles.arenaHint}>
+              WAIT FOR SANS ATTACK
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.hpArea}>
+          <Text style={styles.white}>HP</Text>
+
+          <View style={styles.hpBackground}>
+            <View
+              style={[
+                styles.hpFill,
+                { width: `${playerHP / 92 * 100}%` }
+              ]}
+            />
+          </View>
+
+          <Text style={styles.white}>
+            {playerHP}/92
           </Text>
         </View>
 
@@ -156,32 +389,47 @@ export default function App() {
           {['FIGHT', 'ACT', 'ITEM', 'MERCY'].map(item => (
             <TouchableOpacity
               key={item}
+              disabled={phase !== 'player'}
+              onPress={() => performAction(item)}
               style={[
                 styles.actionButton,
-                action === item && styles.activeAction
+                phase !== 'player' && styles.disabledAction
               ]}
-              onPress={() => chooseAction(item)}
             >
               <Text style={styles.actionText}>
-                {action === item ? '▶ ' : ''}
                 {item}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        {action !== '' && (
-          <Text style={styles.actionInfo}>
-            {action} selected
+        <Text style={styles.message}>{message}</Text>
+
+        {(phase === 'won' || phase === 'lost') && (
+          <TouchableOpacity
+            style={styles.restartButton}
+            onPress={returnMenu}
+          >
+            <Text style={styles.white}>
+              BACK TO MENU
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {phase === 'sans' && (
+          <Text style={styles.dodgeHint}>
+            DRAG YOUR FINGER TO MOVE
           </Text>
         )}
 
-        <TouchableOpacity
-          style={styles.back}
-          onPress={back}
-        >
-          <Text style={styles.white}>BACK TO MENU</Text>
-        </TouchableOpacity>
+        {phase !== 'won' && phase !== 'lost' && (
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={returnMenu}
+          >
+            <Text style={styles.white}>EXIT BATTLE</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -190,7 +438,7 @@ export default function App() {
     <View style={styles.container}>
       <StatusBar hidden />
 
-      <View style={styles.header}>
+      <View style={styles.menuHeader}>
         <Text style={styles.logo}>SANS</Text>
         <Text style={styles.title}>BATTLE ARENA</Text>
         <Text style={styles.subtitle}>
@@ -201,22 +449,19 @@ export default function App() {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.grid}
-        showsVerticalScrollIndicator={false}
       >
-        {battles.map((battle) => (
+        {BATTLES.map(battle => (
           <TouchableOpacity
             key={battle.name}
+            onPress={() => setSelected(battle)}
             style={[
               styles.card,
               { borderColor: battle.color },
-              selected?.name === battle.name &&
+              selected.name === battle.name &&
                 styles.selectedCard
             ]}
-            onPress={() => setSelected(battle)}
           >
-            <View style={styles.miniSprite}>
-              <PixelSans />
-            </View>
+            <PixelSans />
 
             <Text style={styles.name}>
               {battle.name}
@@ -225,17 +470,17 @@ export default function App() {
         ))}
       </ScrollView>
 
-      <View style={styles.bottom}>
+      <View style={styles.menuBottom}>
+        <Text style={styles.selectedName}>
+          {selected.name}
+        </Text>
+
         <TouchableOpacity
-          style={[
-            styles.startButton,
-            !selected && styles.disabled
-          ]}
-          disabled={!selected}
+          style={styles.startButton}
           onPress={startBattle}
         >
           <Text style={styles.startText}>
-            {selected ? 'START BATTLE' : 'SELECT A SANS'}
+            START BATTLE
           </Text>
         </TouchableOpacity>
       </View>
@@ -246,37 +491,35 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#08080e',
+    backgroundColor: '#08080c',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 12,
-    paddingBottom: 8
+    paddingVertical: 5
   },
 
-  header: {
+  menuHeader: {
     alignItems: 'center',
-    paddingVertical: 8
+    padding: 5
   },
 
   logo: {
-    color: '#ffffff',
     fontSize: 38,
+    color: 'white',
     fontWeight: '900',
     letterSpacing: 8
   },
 
   title: {
+    fontSize: 20,
     color: '#7777ff',
-    fontSize: 21,
     fontWeight: 'bold',
-    letterSpacing: 3
+    letterSpacing: 4
   },
 
   subtitle: {
-    color: '#888899',
-    fontSize: 11,
-    marginTop: 8,
-    letterSpacing: 2
+    color: '#888888',
+    fontSize: 10,
+    marginTop: 5
   },
 
   scroll: {
@@ -288,75 +531,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 10
+    padding: 5
   },
 
   card: {
     width: '30%',
     minWidth: 105,
-    height: 115,
-    backgroundColor: '#15151f',
+    height: 105,
+    backgroundColor: '#15151d',
     borderWidth: 2,
-    borderRadius: 5,
+    margin: 5,
     alignItems: 'center',
-    justifyContent: 'center',
-    margin: 5
+    justifyContent: 'center'
   },
 
   selectedCard: {
-    backgroundColor: '#29294a',
+    backgroundColor: '#292943',
     borderWidth: 3
   },
 
-  miniSprite: {
-    transform: [{ scale: 0.65 }],
-    height: 55,
+  pixelCharacter: {
     alignItems: 'center',
     justifyContent: 'center'
   },
 
-  name: {
-    color: 'white',
-    fontSize: 12,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginTop: 3
-  },
-
-  bottom: {
-    width: '100%',
-    alignItems: 'center',
-    paddingVertical: 8
-  },
-
-  startButton: {
-    width: '85%',
-    maxWidth: 400,
-    backgroundColor: '#e6b52e',
-    paddingVertical: 15,
-    alignItems: 'center',
-    borderRadius: 4
-  },
-
-  disabled: {
-    backgroundColor: '#34344b'
-  },
-
-  startText: {
-    color: '#08080e',
-    fontSize: 17,
-    fontWeight: '900',
-    letterSpacing: 2
-  },
-
-  sprite: {
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-
-  spriteLine: {
+  pixelLine: {
     flexDirection: 'row'
   },
 
@@ -365,91 +564,177 @@ const styles = StyleSheet.create({
     height: 7
   },
 
-  battleHeader: {
+  name: {
+    color: 'white',
+    fontSize: 11,
+    fontWeight: 'bold',
+    marginTop: 5
+  },
+
+  menuBottom: {
+    width: '100%',
+    alignItems: 'center',
+    padding: 8
+  },
+
+  selectedName: {
+    color: 'white',
+    fontSize: 15,
+    marginBottom: 8
+  },
+
+  startButton: {
+    width: '85%',
+    maxWidth: 420,
+    padding: 14,
+    backgroundColor: '#e5ad35',
+    alignItems: 'center'
+  },
+
+  startText: {
+    color: '#08080c',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 2
+  },
+
+  topBar: {
     width: '90%',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    padding: 10
+    padding: 8
   },
 
   white: {
-    color: '#ffffff',
-    fontSize: 14,
+    color: 'white',
+    fontSize: 13,
     fontWeight: 'bold'
   },
 
-  boss: {
-    alignItems: 'center',
+  bossArea: {
+    flex: 1,
     justifyContent: 'center',
-    flex: 1
+    alignItems: 'center'
   },
 
   bossName: {
     color: 'white',
-    fontSize: 20,
-    marginTop: 15,
-    fontWeight: 'bold'
+    fontSize: 16,
+    marginTop: 5
   },
 
   arena: {
-    backgroundColor: '#000000',
-    borderColor: '#ffffff',
+    backgroundColor: 'black',
     borderWidth: 3,
-    position: 'relative',
-    overflow: 'hidden'
+    borderColor: 'white',
+    overflow: 'hidden',
+    position: 'relative'
+  },
+
+  arenaHint: {
+    position: 'absolute',
+    alignSelf: 'center',
+    bottom: 5,
+    color: '#555555',
+    fontSize: 10
   },
 
   heart: {
     position: 'absolute',
-    width: 15,
-    height: 15,
-    backgroundColor: '#ff2222',
+    width: 14,
+    height: 14,
+    backgroundColor: '#ff2020',
     transform: [{ rotate: '45deg' }],
+    zIndex: 10
+  },
+
+  bone: {
+    position: 'absolute',
+    width: 14,
+    height: 50,
+    alignItems: 'center',
     zIndex: 5
   },
 
-  arenaHint: {
-    color: '#333333',
-    position: 'absolute',
-    bottom: 5,
-    alignSelf: 'center',
-    fontSize: 9
+  boneEnd: {
+    width: 14,
+    height: 12,
+    backgroundColor: 'white',
+    borderRadius: 5
+  },
+
+  boneMiddle: {
+    width: 8,
+    height: 26,
+    backgroundColor: 'white'
+  },
+
+  hpArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 8
+  },
+
+  hpBackground: {
+    width: 150,
+    height: 13,
+    backgroundColor: '#4b1b1b'
+  },
+
+  hpFill: {
+    height: 13,
+    backgroundColor: '#e5d52d'
   },
 
   actions: {
-    flexDirection: 'row',
     width: '95%',
+    flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: 12
+    paddingVertical: 8
   },
 
   actionButton: {
     borderWidth: 2,
-    borderColor: '#e6a52b',
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    minWidth: '21%',
+    borderColor: '#e5ad35',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    width: '23%',
     alignItems: 'center'
   },
 
-  activeAction: {
-    backgroundColor: '#554016'
+  disabledAction: {
+    opacity: 0.35
   },
 
   actionText: {
-    color: '#e6a52b',
+    color: '#e5ad35',
     fontWeight: 'bold',
-    fontSize: 12
+    fontSize: 13
   },
 
-  actionInfo: {
+  message: {
     color: 'white',
-    marginBottom: 5
+    fontSize: 13,
+    padding: 5,
+    textAlign: 'center'
   },
 
-  back: {
-    backgroundColor: '#29294a',
+  dodgeHint: {
+    color: '#777777',
+    fontSize: 10,
+    padding: 3
+  },
+
+  backButton: {
+    padding: 8,
+    backgroundColor: '#292943',
+    marginBottom: 3
+  },
+
+  restartButton: {
     padding: 12,
+    backgroundColor: '#34345c',
     marginBottom: 5
   }
 });
